@@ -811,6 +811,35 @@ ok(await until(async () => (await state(host)).phase === 'hunting', 9000, 'hunti
   await buyer2.page.click('#sheet [data-act="dealCancel"]');
   ok(await until(async () => !(await state(host)).deals[son.pid], 5000, 'cancel'), 'the buyer can cancel the meetup');
   ok(await until(() => G(son, () => /cancelled the deal/.test(window.__gl.feed())), 3000, 'cancel told'), "Carol's Son is told");
+  // Carol: Putting Up the Fence makes a safe zone where nobody can be tagged
+  const carolPh = all.find((ph) => st.players[ph.pid].carol);
+  ok(carolPh && carolPh !== son && st.players[carolPh.pid].role === 'hider', `another hider is Carol (${carolPh?.name})`);
+  ok(await until(async () => (await carolPh.page.textContent('#hud-role')) === 'Carol', 3000, 'carol hud'), "her phone says Carol");
+  for (const [i, ph] of all.filter((x) => x !== carolPh && x !== husband).entries()) await setPos(ph, off(150, -150 + i * 40));
+  const fspot = off(-120, 120);
+  await setPos(carolPh, fspot);
+  ok(await until(async () => /Putting Up the Fence/.test(await carolPh.page.textContent('#sheet [data-act="fence"]').catch(() => '')), 4000, 'fence btn'), 'Carol has a "Putting Up the Fence" button');
+  await carolPh.page.click('#sheet [data-act="fence"]');
+  ok(await until(async () => { const f = (await state(host)).fence; return f && f.r === 20 && f.by === carolPh.pid && Math.abs(f.until - Date.now() - 60000) < 5000; }, 5000, 'fence up'), 'the fence goes up around her at the size and length the host set (20 m, 1 min)');
+  ok(await until(() => G(husband, () => !!document.querySelector('[data-mk="fence"]')), 4000, 'fence map') && await until(() => G(son, () => !!document.querySelector('[data-mk="fence"]')), 4000, 'fence map2'), 'everyone sees the fence on the map');
+  if (SHOTS) { await carolPh.page.evaluate(() => { const b = document.querySelector('#bigalert'); if (b) b.hidden = true; }); await sleep(300); await carolPh.page.screenshot({ path: SHOTS + '/21-carol-fence.png' }); }
+  const hw0 = ((await state(host)).wallet || {})[husband.pid] || 0;
+  await setPos(husband, off(-115, 120));
+  await sleep(600);
+  await G(husband, () => window.__gl.act('tag', { dataset: {} }));
+  ok(await until(() => G(husband, () => /inside Carol's fence/.test(window.__gl.feed())), 5000, 'fence block'), "a GPS tag on someone inside the fence doesn't count, and the seeker is told why");
+  await sleep(4000);
+  ok(!(await Pl(carolPh)).caughtAt && (((await state(host)).wallet || {})[husband.pid] || 0) === hw0, 'nobody is caught and it is not a missed tag');
+  await G(carolPh, (sp) => window.__gl.send('caught', { who: window.__gl.me.id, by: sp, how: 'honor', p: window.__gl.myPos.p }), husband.pid);
+  ok(await until(async () => (await state(host)).events.some((e) => e.k === 'fenceSaved' && e.who === carolPh.pid), 4000, 'honor block') && !(await Pl(carolPh)).caughtAt, 'an honor or photo tag inside the fence is refused too');
+  const until0 = (await state(host)).fence.until;
+  await G(carolPh, () => window.__gl.send('fence', { p: window.__gl.myPos.p }));
+  await sleep(800);
+  ok((await state(host)).fence.until === until0, 'only one fence at a time');
+  await G(host, () => window.__gl.endFence());
+  ok(await until(async () => !(await state(host)).fence, 4000, 'fence down') && await until(() => G(husband, () => /fence is down/.test(window.__gl.feed())), 4000, 'down told'), 'when time runs out the fence comes down and everyone is told');
+  ok((await Pl(carolPh)).fenceReadyAt > Date.now() + 100000 && !(await carolPh.page.$('#sheet [data-act="fence"]')), 'then Carol waits 2 min before the next one');
+  await setPos(husband, off(0, 0));
   // husband smells it
   await G(son, () => window.__gl.send('dealStart', { to: 'random', p: window.__gl.myPos.p }));
   await until(async () => !!(await state(host)).deals[son.pid], 5000, 'deal3');

@@ -1476,3 +1476,7 @@ body.placing-pin #map { cursor: crosshair; }
 #modal .deal-code { font-size: 64px; font-weight: 700; letter-spacing: .18em; text-align: center; margin: 10px 0 16px; color: #00A3FF !important; opacity: 1; line-height: 1.1; }
 .deal-in { width: 100%; font-size: 44px; text-align: center; letter-spacing: .3em; padding: 10px; border-radius: 14px; border: 2px solid #00A3FF; background: var(--surface-2, #fff); color: inherit; margin: 8px 0 4px; }
 .deal-err { min-height: 20px; color: #ff3b30; font-weight: 600; text-align: center; margin: 2px 0 8px; }
+/* Carol's fence: a green safe zone */
+.map-pin.fence { background: linear-gradient(180deg, #4cd964, #248a3d); color: #fff; border-color: #fff; box-shadow: 0 0 0 4px rgba(52,199,89,.25), 0 4px 12px rgba(36,138,61,.5); }
+.fx.fence .fx-ring { border-color: #34C759; }
+.fx.fence .fx-ic { background: linear-gradient(180deg, #4cd964, #248a3d); color: #fff; }
