@@ -35,6 +35,7 @@ const ICONS = {
   drug: '<path d="M12 22v-8"/><path d="M12 14c-1.6-3.2-1.6-7 0-11 1.6 4 1.6 7.8 0 11z"/><path d="M12 14c-3.2-1-5.6-3.6-7-7.5 3.6 1 6 3.7 7 7.5z"/><path d="M12 14c3.2-1 5.6-3.6 7-7.5-3.6 1-6 3.7-7 7.5z"/><path d="M12 14c-2.7.6-5.4.1-8-1.6 2.7-.9 5.4-.6 8 1.6z"/><path d="M12 14c2.7.6 5.4.1 8-1.6-2.7-.9-5.4-.6-8 1.6z"/>',
   carol: '<path d="M12 22v-8"/><path d="M12 14c-1.6-3.2-1.6-7 0-11 1.6 4 1.6 7.8 0 11z"/><path d="M12 14c-3.2-1-5.6-3.6-7-7.5 3.6 1 6 3.7 7 7.5z"/><path d="M12 14c3.2-1 5.6-3.6 7-7.5-3.6 1-6 3.7-7 7.5z"/>',
   deal: '<path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/>',
+  fence: '<path d="M5 21V7l2-3 2 3v14"/><path d="M15 21V7l2-3 2 3v14"/><path d="M3 10h18M3 16h18"/>',
   potato: '<path d="M12 3c1 4 6 5.5 6 11a6 6 0 0 1-12 0c0-3 2-4.5 2.5-6.5 1 1.2 2 2 3 2 .3-2.3-.5-4.5.5-6.5z"/>',
   sprint: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',
   shrink: '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>',
@@ -203,6 +204,8 @@ const TREASURE_PTS = 30, WIRE_PASS_M = 15, DUEL_PTS = 25;
 // Carol Mode: Carol's Son collects drugs only he can see and meets other hiders to sell them
 const DRUG_PTS = 10, DEAL_PTS = 75, STASH_MAX = 5, DRUG_N = 3, DRUG_R = 12, DEAL_R = 20, DRUG_RESPAWN_MS = 15000;
 const DEAL_SMELL_MS = 90000, DEAL_MAX_MS = 300000, BUST_PTS = 20, KINGPIN_PTS = 100;
+// Carol (a hider in Carol Mode) can put up a fence: nobody inside it can be tagged. One at a time, then a cooldown
+const FENCE_NAME = 'Putting Up the Fence', FENCE_COOLDOWN_MS = 120000;
 const DUEL_GAMES = ['rps', 'tap', 'react', 'memory'];
 const DUEL_NAMES = { rps: 'Rock paper scissors', tap: 'Tap race', react: 'Reaction test', memory: 'Memory' };
 const MISS_PTS = 10; // a GPS tag that reaches nobody costs the seeker this much
@@ -238,6 +241,8 @@ const OPTS = {
   duelSec: [[60, 'Every 1 min'], [120, 'Every 2 min'], [180, 'Every 3 min'], [300, 'Every 5 min'], [600, 'Every 10 min']],
   carolSons: [[1, '1'], [2, '2'], [3, '3']],
   carolSec: [[120, 'Every 2 min'], [180, 'Every 3 min'], [300, 'Every 5 min']],
+  fenceM: [[10, '10 m'], [20, '20 m'], [30, '30 m'], [50, '50 m']],
+  fenceSec: [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']],
   wireSec: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min'], [600, '10 min']],
   alarmM: [[0, 'Off'], [20, 'Within 20 m'], [30, 'Within 30 m'], [50, 'Within 50 m'], [75, 'Within 75 m'], [100, 'Within 100 m'], [150, 'Within 150 m'], [200, 'Within 200 m']],
   seekers: [[1, '1'], [2, '2'], [3, '3']],
@@ -256,7 +261,7 @@ const TAG_HINT = {
 const DEFAULT_SETTINGS = {
   hideSec: 120, huntSec: 1200, pingSec: 300, blurM: 25, tagRadiusM: 20, seekers: 1, seekPick: 'random',
   tagMode: 'gps', infection: true, fugitive: false, jail: false, starter: true, drops: true, dropSec: 180, dropM: 10,
-  missions: false, capture: false, potato: false, sprint: false, treasure: false, duel: false, duelSec: 180, wire: false, wireSec: 180, carol: false, carolSons: 1, carolSec: 180,
+  missions: false, capture: false, potato: false, sprint: false, treasure: false, duel: false, duelSec: 180, wire: false, wireSec: 180, carol: false, carolSons: 1, carolSec: 180, fenceM: 20, fenceSec: 60,
   shrink: true, shrinkStyle: 'smooth', shrinkTo: 0.4, strictZone: true, graceSec: 20,
   alarmM: 50, // seeker alarm: hiders hear the alarm clip on repeat when a seeker is this close (0 = off)
 };
@@ -372,6 +377,9 @@ const alive = (p) => p && !p.caughtAt && !p.extracted;
 const carolOn = () => !!(S && S.settings.carol);
 const seekWord = (plural) => (carolOn() ? "Carol's Husband" : plural ? 'Seekers' : 'Seeker');
 const isSon = (p) => !!(p && p.son && p.role === 'hider' && alive(p));
+const isCarol = (p) => !!(p && p.carol && p.role === 'hider' && alive(p));
+const fenceUp = (now = hostNow()) => (S && S.fence && now < S.fence.until ? S.fence : null);
+const inFence = (pt, slack = 0) => { const f = fenceUp(); return !!(f && pt && G.dist(pt, f.p) <= f.r + slack); };
 const myDeal = () => Object.values((S && S.deals) || {}).find((x) => x.son === me.id || x.buyer === me.id) || null;
 // who a Carol's Son can sell to: free hiders online who aren't a son themselves and aren't already in a deal
 function dealPool(s, son) {
@@ -1060,6 +1068,7 @@ function handle(m, self) {
       const p = mine();
       if (!p || p.role !== 'hider' || !alive(p) || !myPos) return;
       if (hostNow() < ((P(m.from)?.fx || {}).butterUntil || 0)) return; // that seeker has butterfingers
+      if (inFence(myPos.p) && G.dist(myPos.p, d.p) <= S.settings.tagRadiusM + 10) { send('fenceBlock', { to: m.from }); toast(`<b>${nm(m.from)}</b> tried to tag you, but Carol's fence kept you safe.`, 'good', 'fence'); return; }
       // both phones' GPS error counts: a good pair gets a few meters of slack, a weak fix only counts when clearly in range
       const a = myPos.acc || 0, b = +d.acc || 0, u = Math.hypot(a, b), R = S.settings.tagRadiusM;
       const weak = Math.max(a, b) > GPS_POOR;
@@ -1089,6 +1098,11 @@ function handle(m, self) {
       const who = S.players[d.who];
       if (!who || who.role !== 'hider' || who.caughtAt || who.extracted) return;
       if (m.from !== d.who && m.from !== S.hostId) return; // only the hider (or the host) can confirm a catch
+      if (d.how !== 'zone' && d.how !== 'host' && Array.isArray(d.p) && inFence(d.p, 3)) { // safe inside Carol's fence
+        if (d.by) markTagHit(d.by);
+        hostApply((s) => { s.events.push({ id: evId(), k: 'fenceSaved', who: d.who, by: d.by || null, t: Date.now() }); });
+        return;
+      }
       const by = d.how !== 'zone' && d.by && S.players[d.by] && S.players[d.by].role === 'seeker' ? d.by : null;
       hostApply((s) => {
         const w = s.players[d.who], now = Date.now();
@@ -1329,6 +1343,23 @@ function handle(m, self) {
       });
       break;
     }
+    case 'fence': {
+      if (!isHost() || !S || S.phase !== 'hunting' || !S.settings.carol) return;
+      const q = S.players[m.from], now = Date.now();
+      if (!isCarol(q) || S.fence || now < (q.fenceReadyAt || 0) || !Array.isArray(d.p) || d.p.length !== 2 || !d.p.every(Number.isFinite)) return;
+      hostApply((s) => {
+        const r = s.settings.fenceM || 20, until = now + (s.settings.fenceSec || 60) * 1000;
+        s.fence = { by: m.from, p: d.p, r, until };
+        s.players[m.from].fenceReadyAt = until + FENCE_COOLDOWN_MS;
+        s.events.push({ id: evId(), k: 'fenceUp', by: m.from, p: d.p, r, until, t: now });
+      });
+      break;
+    }
+    case 'fenceBlock': { // a hider inside Carol's fence: the tag doesn't count (and isn't a miss)
+      if (isHost()) markTagHit(d.to);
+      if (d.to === me.id && S && S.phase === 'hunting') { buzz([60, 40, 60]); toast(`<b>${nm(m.from)}</b> is inside Carol's fence. You can't tag them there.`, 'seeker', 'fence'); }
+      break;
+    }
     case 'dealCancel': {
       if (!isHost() || !S) return;
       const dl = Object.values(S.deals || {}).find((x) => x.id === d.id);
@@ -1507,7 +1538,7 @@ function startRound() {
       p.role = seekers.has(id) ? 'seeker' : 'hider';
       p.startRole = p.role;
       if (seekers.has(id)) p.seekerCount = (p.seekerCount || 0) + 1; else if (s.settings.fugitive) p.runnerCount = (p.runnerCount || 0) + 1;
-      p.caughtAt = null; p.caughtBy = null; p.fx = {}; p.bonus = 0; p.potatoMs = 0; p.live = false; p.extracted = null; p.mission = null; p.flags = 0; p.missionsDone = 0; p.son = false; p.stash = 0; p.deals = 0;
+      p.caughtAt = null; p.caughtBy = null; p.fx = {}; p.bonus = 0; p.potatoMs = 0; p.live = false; p.extracted = null; p.mission = null; p.flags = 0; p.missionsDone = 0; p.son = false; p.stash = 0; p.deals = 0; p.carol = false; p.fenceReadyAt = 0;
       p.inv = s.settings.starter ? { ...STARTER[p.role] } : {};
       p.banked = 0;
       for (const [k, n] of Object.entries(p.bank || {})) { // shop items saved for a round with this role
@@ -1517,10 +1548,12 @@ function startRound() {
       }
     }
     s.wallet = s.wallet || {}; s.lockdownUntil = 0;
-    s.drugs = []; s.deals = {}; s.nextDrugAt = Infinity;
+    s.drugs = []; s.deals = {}; s.nextDrugAt = Infinity; s.fence = null;
     if (s.settings.carol) { // Carol's Sons: random hiders, always leaving at least one hider to sell to
       const hs = shuffle(ids.filter((id) => !seekers.has(id)));
-      hs.slice(0, Math.max(1, Math.min(s.settings.carolSons || 1, hs.length - 1))).forEach((id) => { s.players[id].son = true; });
+      const nSons = Math.max(1, Math.min(s.settings.carolSons || 1, hs.length - 1));
+      hs.slice(0, nSons).forEach((id) => { s.players[id].son = true; });
+      if (hs[nSons]) s.players[hs[nSons]].carol = true; // Carol: one of the other hiders (she can still buy)
     }
     s.drops = []; s.flags = []; s.jail = null; s.potato = null; s.sprint = null; s.treasure = null; s.wire = null; s.duel = null; s.nextDuelAt = Infinity; s.nextTreasureAt = Infinity; s.nextWireAt = Infinity; s.blackoutUntil = 0; s.trackerUntil = 0; s.fogUntil = 0; s.silenceUntil = 0; s.jailCooldownUntil = 0;
     const now = Date.now();
@@ -1602,7 +1635,8 @@ function endRound(s, why) {
     const sons = Object.entries(s.players).filter(([, p]) => p.son);
     const top = Math.max(0, ...sons.map(([, p]) => p.deals || 0));
     for (const [id, p] of sons) { res[id].son = true; res[id].deals = p.deals || 0; if (top > 0 && p.deals === top) { res[id].kingpin = true; res[id].pts += KINGPIN_PTS; } }
-    s.drugs = []; s.deals = {};
+    for (const [id, p] of Object.entries(s.players)) if (p.carol) res[id].carol = true;
+    s.drugs = []; s.deals = {}; s.fence = null;
   }
   for (const r of Object.values(res)) r.pts = Math.max(0, r.pts);
   s.results = res;
@@ -1673,6 +1707,7 @@ function endDeal(s, son, why, by, now) {
 }
 function hostCarolTick(now) {
   if (!S.settings.carol) return;
+  if (S.fence && now >= S.fence.until) hostApply((s) => { s.events.push({ id: evId(), k: 'fenceDown', by: s.fence.by, t: now }); s.fence = null; });
   if ((S.drugs || []).length < DRUG_N && now >= (S.nextDrugAt || 0) && now < S.huntEnd - 20000) hostApply((s) => { s.drugs = s.drugs || []; s.drugs.push(newDrug(s)); s.nextDrugAt = now + DRUG_RESPAWN_MS; });
   for (const d of Object.values(S.deals || {})) {
     const a = S.players[d.son], b = S.players[d.buyer];
@@ -1753,8 +1788,9 @@ function phaseChanged(from, to) {
     sheetCollapsed = false;
     const r = mine()?.role;
     beep('start'); buzz([200, 100, 200]);
-    toast(r === 'seeker' ? `You're <b>${seekWord().toUpperCase()}</b>. Wait for the hunt.` : mine()?.son ? "You're <b>CAROL'S SON</b>. Go hide in the zone." : 'You\'re a <b>HIDER</b>. Go hide in the zone.', r === 'seeker' ? 'seeker' : 'hider', r === 'seeker' ? 'eye' : mine()?.son ? 'drug' : 'hide');
-    if (mine()?.son) bigAlert('drug', "YOU'RE CAROL'S SON", `When the hunt starts, blue leaves (drugs) pop up on your map. Only you can see them. Grab them, then meet other hiders to sell: +${DEAL_PTS} a deal.`, 12000);
+    toast(r === 'seeker' ? `You're <b>${seekWord().toUpperCase()}</b>. Wait for the hunt.` : mine()?.carol ? "You're <b>CAROL</b>. Go hide in the zone." : mine()?.son ? "You're <b>CAROL'S SON</b>. Go hide in the zone." : 'You\'re a <b>HIDER</b>. Go hide in the zone.', r === 'seeker' ? 'seeker' : 'hider', r === 'seeker' ? 'eye' : mine()?.carol ? 'fence' : mine()?.son ? 'drug' : 'hide');
+    if (mine()?.carol) bigAlert('fence', "YOU'RE CAROL", `During the hunt, tap <b>${FENCE_NAME}</b> to put up a ${S.settings.fenceM || 20} m safe zone around you for ${optLabel('fenceSec', S.settings.fenceSec || 60)}. Nobody inside can be tagged.`, 12000);
+    else if (mine()?.son) bigAlert('drug', "YOU'RE CAROL'S SON", `When the hunt starts, blue leaves (drugs) pop up on your map. Only you can see them. Grab them, then meet other hiders to sell: +${DEAL_PTS} a deal.`, 12000);
     else if (r === 'seeker' && S.settings.carol) bigAlert('eye', "YOU'RE CAROL'S HUSBAND", "Catch the hiders. Catch Carol's Son holding drugs for +20 a drug.", 8000);
     requestWake();
     if (S.zone) fitZone(S.zone);
@@ -1899,6 +1935,22 @@ function carolEvent(e, p, self_) {
     case 'dealSmell':
       if (self_(e.son) || self_(e.buyer)) { beep('warn'); buzz([200, 80, 200]); toast("Carol's Husband smells something. He can see your meetup spot now. Hurry!", 'seeker', 'alert'); }
       else if (p && p.role === 'seeker') { beep('alarm'); toast("You smell a drug deal. The meetup spot is on your map. Go bust them!", 'seeker', 'deal'); }
+      break;
+    case 'fenceUp': {
+      if (!fresh) break;
+      beep('alarm'); buzz([100, 60, 100]);
+      const where = myPos ? `, ${G.fmtDist(G.dist(myPos.p, e.p))} away` : '';
+      if (self_(e.by)) { fx('fence', 'Fence up!', 'fence'); toast(`You're ${FENCE_NAME}: nobody inside can be tagged for ${fmt(e.until - e.t)}.`, 'good', 'fence'); }
+      else if (p && p.role === 'seeker') toast(`<b>${nm(e.by)}</b> (Carol) is ${FENCE_NAME}${where}. Nobody inside can be tagged for ${fmt(e.until - e.t)}.`, 'seeker', 'fence');
+      else { toast(`<b>${nm(e.by)}</b> (Carol) is ${FENCE_NAME}${where}. Get inside and you can't be tagged for ${fmt(e.until - e.t)}.`, 'good', 'fence'); if (p && alive(p)) bigAlert('fence', 'SAFE ZONE', `<b>${nm(e.by)}</b> (Carol) is ${FENCE_NAME}${where}. Get inside: nobody there can be tagged for ${fmt(e.until - e.t)}.`, 6000); }
+      break;
+    }
+    case 'fenceDown':
+      toast(self_(e.by) ? `Your fence is down. You can put up another in ${fmt(FENCE_COOLDOWN_MS)}.` : "Carol's fence is down. Tags count everywhere again.", '', 'fence');
+      break;
+    case 'fenceSaved':
+      if (self_(e.who)) toast(`${e.by ? `<b>${nm(e.by)}</b>'s tag` : 'That tag'} didn't count: you're inside Carol's fence.`, 'good', 'fence');
+      else if (self_(e.by)) toast(`<b>${nm(e.who)}</b> is inside Carol's fence. That tag doesn't count.`, 'seeker', 'fence');
       break;
     case 'busted':
       if (self_(e.by)) { fx('drug', `Busted! +${e.pts}`, 'blue'); toast(`BUSTED! You caught Carol's Son with ${e.n} drug${e.n > 1 ? 's' : ''}. +${e.pts}`, 'good', 'drug'); }
@@ -2598,7 +2650,7 @@ function renderHud() {
     roleEl.hidden = false;
     const out = (p.caughtAt && !S.settings.infection) || p.extracted;
     roleEl.className = 'pill ' + (out ? 'caught' : p.role);
-    roleEl.textContent = p.extracted ? 'Escaped' : p.caughtAt ? (S.settings.infection ? 'Caught · Seeker' : 'Caught') : p.role === 'seeker' ? seekWord() : isSon(p) ? "Carol's Son" : 'Hider';
+    roleEl.textContent = p.extracted ? 'Escaped' : p.caughtAt ? (S.settings.infection ? 'Caught · Seeker' : 'Caught') : p.role === 'seeker' ? seekWord() : isSon(p) ? "Carol's Son" : isCarol(p) ? 'Carol' : 'Hider';
   } else roleEl.hidden = true;
   if (S.phase === 'hiding') { t.textContent = fmt(S.huntStart - now); sub.innerHTML = 'until seekers are released'; }
   else if (S.phase === 'hunting') {
@@ -2661,6 +2713,11 @@ function renderMarks() {
     S.flags?.forEach((f, i) => { ring(f.p, f.by ? INK : BLUE); pin(f.p, `<div class="map-pin ${f.by ? 'dark' : 'blue'}">${ic('capture')}</div>`, 700, 34, obj('flag:' + (f.id || i), f.p, 'capture', f.by ? 'Captured point' : 'Capture point', f.by ? `Captured by ${esc(P(f.by)?.name || 'a hider')}.` : 'Hiders: stand in the ring to capture it for points.')); });
     if (S.jail) { ring(S.jail.p, INK); pin(S.jail.p, `<div class="map-pin dark">${ic('jail')}</div>`, 700, 34, obj('jail', S.jail.p, 'jail', 'Jail', 'Caught hiders wait here. A free hider who walks into the ring breaks them out.')); }
     if (S.treasure) { ring(S.treasure.p, BLUE, dropR()); pin(S.treasure.p, `<div class="map-pin solid bob">${ic('treasure')}</div>`, 700, 28, obj('treasure', S.treasure.p, 'treasure', 'Treasure', 'Hiders: grab it for +30.')); }
+    if (S.settings.carol && fenceUp(now)) {
+      const f = S.fence;
+      L.circle(f.p, { radius: f.r, color: '#34C759', weight: 3, opacity: .9, fillColor: '#34C759', fillOpacity: .15, interactive: false }).addTo(layers.marks);
+      pin(f.p, `<div class="map-pin fence">${ic('fence')}</div>`, 750, 30, info('fence', () => ({ p: f.p, icon: 'fence', title: "Carol's fence", lines: [`Safe zone: nobody inside can be tagged. ${fmt(f.until - hostNow())} left.`] })));
+    }
     if (S.settings.carol) {
       if (isSon(p)) for (const x of S.drugs || []) { ring(x.p, DRUG_INK, DRUG_R); pin(x.p, `<div class="map-pin drug bob">${ic('drug')}</div>`, 700, 30, obj('drug:' + x.id, x.p, 'drug', 'Drugs', `Only you can see these. Walk into the ring to add them to your stash (+${DRUG_PTS}).`)); }
       for (const dl of Object.values(S.deals || {})) {
@@ -2945,13 +3002,13 @@ function renderLobby() {
     ${s.drops || s.treasure ? set('Drop size', 'dropM', s.dropM || 10) : ''}
     ${s.duel ? set('Showdowns', 'duelSec', s.duelSec, 's2') : ''}
     ${s.wire ? set('Live wire fuse', 'wireSec', s.wireSec) : ''}
-    ${s.carol ? set("Carol's Sons", 'carolSons', s.carolSons || 1) + set('Deal prompts', 'carolSec', s.carolSec || 180) : ''}
+    ${s.carol ? set("Carol's Sons", 'carolSons', s.carolSons || 1) + set('Deal prompts', 'carolSec', s.carolSec || 180) + set("Carol's fence size", 'fenceM', s.fenceM || 20) + set('Fence lasts', 'fenceSec', s.fenceSec || 60) : ''}
   </div>` : `<div class="mode-lines" style="margin:0">
     <div>${ic('clock')}<span class="txt"><b>${optLabel('hideSec', s.hideSec)}</b> to hide, then a <b>${optLabel('huntSec', s.huntSec)}</b> hunt</span></div>
     <div>${ic('pin')}<span class="txt">Hiders ping every <b>${optLabel('pingSec', s.pingSec)}</b>${+s.blurM ? `, fuzzed by ${optLabel('blurM', s.blurM)}` : ', exact spot'}</span></div>
     <div>${ic('tag')}<span class="txt">${s.tagMode === 'gps' ? `Tag by getting within <b>${optLabel('tagRadiusM', s.tagRadiusM)}</b>` : s.tagMode === 'honor' ? 'Honor tags: tag them for real, they confirm' : 'Photo tags: snap them, they confirm'}</span></div>
     <div>${ic('eye')}<span class="txt">${s.fugitive ? `One runner${s.seekPick === 'choose' ? ' (the host picks)' : ''}, everyone else seeks` : s.seekPick === 'choose' ? 'The host picks the seekers' : `<b>${s.seekers}</b> random seeker${s.seekers > 1 ? 's' : ''} to start`}</span></div>
-    ${s.carol ? `<div>${ic('carol')}<span class="txt">Carol Mode: <b>${s.carolSons || 1}</b> Carol's Son${(s.carolSons || 1) > 1 ? 's' : ''} sell drugs to hiders. Seekers are Carol's Husband</span></div>` : ''}
+    ${s.carol ? `<div>${ic('carol')}<span class="txt">Carol Mode: <b>${s.carolSons || 1}</b> Carol's Son${(s.carolSons || 1) > 1 ? 's' : ''} sell drugs to hiders. Carol can put up a <b>${s.fenceM || 20} m</b> fence for <b>${optLabel('fenceSec', s.fenceSec || 60)}</b>: nobody inside can be tagged. Seekers are Carol's Husband</span></div>` : ''}
     ${+s.alarmM ? `<div>${ic('sonar')}<span class="txt">Hiders' phones play an alarm when a seeker is within <b>${s.alarmM} m</b>. It gets louder the closer they get</span></div>` : ''}
   </div>`;
   const rulesSum = `${optLabel('hideSec', s.hideSec)} to hide · ${optLabel('huntSec', s.huntSec)} hunt · ping every ${optLabel('pingSec', s.pingSec)}`;
@@ -3019,6 +3076,17 @@ function modeLines(p, now) {
     if (isSon(p)) L2.push(row('drug', `Stash <b>${p.stash || 0}/${STASH_MAX}</b>${(p.stash || 0) >= STASH_MAX ? ' (full)' : ''}. Drugs only show on your map`, !dl && p.stash > 0 ? '<button class="btn small" data-act="dealPick">Sell</button>' : ''));
     if (S.potato && S.potato.holder === me.id) L2.push(row('potato', 'You have the hot potato: double points, extra pings', '<button class="btn small" data-act="dropPotato">Drop it</button>'));
   }
+  if (S.settings.carol && S.phase === 'hunting') {
+    const f = fenceUp(now);
+    if (isCarol(p)) {
+      const wait = (p.fenceReadyAt || 0) - now;
+      L2.push(row('fence', f ? `Your fence is up: <b>${fmt(f.until - now)}</b> left` : wait > 0 ? `${FENCE_NAME} ready in <b>${fmt(wait)}</b>` : `${FENCE_NAME}: a ${S.settings.fenceM || 20} m safe zone around you for ${optLabel('fenceSec', S.settings.fenceSec || 60)}`, !f && wait <= 0 ? `<button class="btn small" data-act="fence">${FENCE_NAME}</button>` : ''));
+    }
+    if (f && !(isCarol(p) && f.by === me.id)) {
+      const inside = myPos && inFence(myPos.p);
+      L2.push(row('fence', p.role === 'seeker' ? `Carol's fence is up, ${far(f.p)}. No tags inside for <b>${fmt(f.until - now)}</b>` : inside && alive(p) ? `<b>You're inside Carol's fence.</b> You can't be tagged for ${fmt(f.until - now)}` : `Carol's fence is up, ${far(f.p)}. Get inside to be safe for ${fmt(f.until - now)}`));
+    }
+  }
   if (S.treasure) L2.push(row('treasure', p.role === 'hider' && alive(p) ? `Treasure chest, ${far(S.treasure.p)}: +${TREASURE_PTS}` : 'Treasure chest on the map. Hiders who grab it get +' + TREASURE_PTS));
   if (S.duel && (S.duel.a === me.id || S.duel.b === me.id) && !L_.duelSent[duelKey(S.duel)]) L2.push(row('duel', `Showdown vs ${nm(S.duel.a === me.id ? S.duel.b : S.duel.a)}: ${DUEL_NAMES[S.duel.game]}`, '<button class="btn small" data-act="duelOpen">Play</button>'));
   if (p.live && alive(p)) L2.push(row('wire', 'You are LIVE: seekers see where you are'));
@@ -3033,6 +3101,7 @@ function goalCard(p) {
   if (p.role === 'hider' && p.extracted) return card('out', 'sprint', 'Escaped', 'You made it out. Watch the rest of the round.');
   if (p.role === 'hider' && p.caughtAt) return card('out', 'caught', 'Caught', S.jail ? 'Get to the jail and wait for a rescue.' : 'You are out this round. Watch how it plays out.');
   if (p.role === 'seeker') return card('seeker', 'eye', p.startRole === 'hider' ? seekWord() + ' · infected' : seekWord(), hunting ? 'Follow the pings on the map and tag the hiders.' : 'Stay put. The hunt starts when the timer hits zero.');
+  if (isCarol(p)) return card('son', 'fence', 'Carol', `Tap <b>${FENCE_NAME}</b> to make a ${S.settings.fenceM || 20} m safe zone around you for ${optLabel('fenceSec', S.settings.fenceSec || 60)}. Nobody inside can be tagged.`);
   if (isSon(p)) return card('son', 'drug', "Carol's Son", `Grab the blue leaves only you can see, then meet other hiders to sell them: +${DEAL_PTS} a deal. Don't get busted by Carol's Husband.`);
   return card('', 'hide', 'Hider', hunting ? `Stay hidden inside the blue line. Your phone shows seekers your rough spot every ${optLabel('pingSec', S.settings.pingSec)}.` : 'Get inside the blue line and find a hiding spot before the seekers are released.');
 }
@@ -3124,7 +3193,7 @@ function renderEnded() {
   setSheet(`
     <div class="result-hero ${survivors.length ? 'hiders' : ''}"><small>${S.endWhy === 'host' ? 'Ended by the host · ' : ''}Game over · Round ${S.round}</small><h2>${endHeadline()}</h2></div>
     <div class="section"><div class="section-t">Scoreboard</div><div class="lb">
-      ${roundRank.map((id, i) => { const x = r[id] || {}; const meta = x.startRole === 'hider' ? (x.extracted ? 'escaped' : x.survived ? 'survived' : 'hid ' + fmt(x.survivedMs)) + (x.son ? ` · ${x.deals} deal${x.deals === 1 ? '' : 's'}${x.kingpin ? ' · Kingpin +' + KINGPIN_PTS : ''}` : '') : (x.catches ? x.catches + ' catch' + (x.catches > 1 ? 'es' : '') : 'seeker'); return line(id, i, '+' + (x.pts || 0), meta, roleCls(x.startRole)); }).join('')}
+      ${roundRank.map((id, i) => { const x = r[id] || {}; const meta = x.startRole === 'hider' ? (x.extracted ? 'escaped' : x.survived ? 'survived' : 'hid ' + fmt(x.survivedMs)) + (x.carol ? ' · Carol' : '') + (x.son ? ` · ${x.deals} deal${x.deals === 1 ? '' : 's'}${x.kingpin ? ' · Kingpin +' + KINGPIN_PTS : ''}` : '') : (x.catches ? x.catches + ' catch' + (x.catches > 1 ? 'es' : '') : 'seeker'); return line(id, i, '+' + (x.pts || 0), meta, roleCls(x.startRole)); }).join('')}
     </div></div>
     <div class="end-actions">
       <button class="btn big dark" data-act="replay">${ic('play')}Watch the replay</button>
@@ -3761,6 +3830,7 @@ function act(a, el) {
     case 'endNow': if (confirm('End this round now?')) hostApply((s) => endRound(s, 'host')); break;
     case 'duelOpen': openDuel(); break;
     case 'dealPick': dealPickModal(false); break;
+    case 'fence': if (!myPos) { toast('No location yet. Wait for GPS.', '', 'fence'); break; } send('fence', { p: myPos.p }); break;
     case 'dealShow': dealCodeModal(); break;
     case 'dealEnter': dealEnterModal(); break;
     case 'dealCancel': { const d = myDeal(); if (d) send('dealCancel', { id: d.id }); break; }
@@ -4211,6 +4281,7 @@ window.__gl = {
     spawnTreasure: (pt) => hostApply((s) => { s.treasure = { id: 'tx' + Date.now(), p: pt }; }),
     setWire: (id, ms) => hostApply((s) => { s.wire = id ? { holder: id, until: Date.now() + ms, from: null, at: Date.now() } : null; s.nextWireAt = Infinity; if (id) s.events.push({ id: evId(), k: 'wire', who: id, t: Date.now() }); }),
     setWallet: (id, n) => hostApply((s) => { s.wallet = s.wallet || {}; s.wallet[id] = n; }),
+    endFence: () => hostApply((s) => { if (s.fence) s.fence.until = Date.now(); }),
     ageDeal: (son, ms) => hostApply((s) => { if (s.deals && s.deals[son]) s.deals[son].at -= ms; }),
     openExtraction: () => hostApply((s) => { if (s.sprint) s.sprint.at = Date.now(); }),
   } : {}),
