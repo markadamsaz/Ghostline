@@ -753,6 +753,81 @@ await runner.page.click('[data-act2="confirmYes"]');
 ok(await until(async () => (await state(host)).phase === 'ended' && (await state(host)).endWhy === 'allCaught', 6000, 'photo catch'), 'confirming the photo catches the runner and ends the round');
 ok((await state(host)).events.some((e) => e.k === 'catch' && e.how === 'photo' && e.by === hunter.pid), 'the photo catch is credited to the seeker who took it');
 
+// ================= round 4: Carol Mode =================
+await host.page.click('[data-act="again"]');
+ok(await until(async () => (await state(others[0])).phase === 'lobby', 5000, 'again4'), 'back to the lobby for Carol Mode');
+await G(host, () => window.__gl.setSettings({ hideSec: 2, huntSec: 240, pingSec: 60, tagMode: 'gps', tagRadiusM: 20, fugitive: false, infection: true, jail: false, seekPick: 'random', seekers: 1,
+  starter: false, drops: false, missions: false, capture: false, potato: false, sprint: false, treasure: false, duel: false, wire: false, shrink: false, strictZone: false, carol: true, carolSons: 1, carolSec: 120 }));
+for (const [i, ph] of all.entries()) await setPos(ph, off(i * 40 - 60, -60));
+await host.page.click('#sheet [data-act="start"]');
+ok(await until(async () => (await state(host)).phase === 'hunting', 9000, 'hunting4'), 'Carol Mode round starts');
+{
+  st = await state(host);
+  const sons = all.filter((ph) => st.players[ph.pid].son);
+  const husband = all.find((ph) => st.players[ph.pid].role === 'seeker');
+  const son = sons[0], buyer = all.find((ph) => ph !== son && st.players[ph.pid].role === 'hider');
+  ok(sons.length === 1 && st.players[son.pid].role === 'hider', `one hider is Carol's Son (${son?.name})`);
+  ok(await until(async () => (await son.page.textContent('#hud-role')) === "Carol's Son" && (await husband.page.textContent('#hud-role')) === "Carol's Husband", 4000, 'names'), "the son's phone says Carol's Son and the seeker's says Carol's Husband");
+  ok(await until(async () => ((await state(host)).drugs || []).length === 3, 4000, 'drugs'), '3 drugs are on the map');
+  ok(await until(() => G(son, () => document.querySelectorAll('[data-mk^="drug:"]').length === 3), 4000, 'drug pins'), "Carol's Son sees the drugs on his map");
+  ok((await G(buyer, () => document.querySelectorAll('[data-mk^="drug:"]').length)) === 0 && (await G(husband, () => document.querySelectorAll('[data-mk^="drug:"]').length)) === 0, 'nobody else sees them');
+  if (SHOTS) { await son.page.evaluate(() => { const b = document.querySelector('#bigalert'); if (b) b.hidden = true; }); await sleep(300); await son.page.screenshot({ path: SHOTS + '/17-carol-drugs.png' }); }
+  const Pl = async (ph) => (await state(host)).players[ph.pid];
+  const grab = async (n) => { const d = (await state(host)).drugs[0]; await setPos(son, d.p); return until(async () => (await Pl(son)).stash === n, 6000, 'stash ' + n); };
+  ok(await grab(1), 'walking onto drugs adds them to the stash');
+  ok((await Pl(son)).bonus === 10, 'and pays +10');
+  // sell to a hider he picks
+  await son.page.click('#sheet [data-act="dealPick"]');
+  await son.page.click(`#modal [data-deal="to"][data-id="${buyer.pid}"]`);
+  ok(await until(async () => (await state(host)).deals?.[son.pid]?.buyer === buyer.pid, 5000, 'deal'), "Carol's Son picks who to sell to");
+  ok(await until(async () => (await buyer.page.isVisible('#bigalert')) && /DRUG DEAL/.test(await buyer.page.textContent('#bigalert')), 5000, 'flash'), "the buyer's screen flashes blue: Carol's Son wants to sell");
+  if (SHOTS) await buyer.page.screenshot({ path: SHOTS + '/18-carol-flash.png' });
+  await buyer.page.click('#bigalert');
+  ok(await buyer.page.isHidden('#bigalert'), 'tapping the screen closes it');
+  ok(await until(() => G(buyer, () => !!document.querySelector('[data-mk^="deal:"]')) , 4000, 'meet pin') && (await G(son, () => !!document.querySelector('[data-mk^="deal:"]'))) && !(await G(husband, () => !!document.querySelector('[data-mk^="deal:"]'))), 'the meetup spot shows for both of them, not the husband');
+  const deal = (await state(host)).deals[son.pid];
+  await setPos(son, deal.p); await setPos(buyer, deal.p);
+  ok(await until(async () => !!(await state(host)).deals[son.pid]?.code, 6000, 'code'), 'once both are in the circle a code is made');
+  const code4 = (await state(host)).deals[son.pid].code;
+  ok(/^\d{4}$/.test(code4) && await until(async () => (await G(son, () => document.querySelector('#modal:not([hidden]) .deal-code')?.textContent)) === code4, 4000, 'son code'), "the 4-digit code pops up on Carol's Son's phone");
+  ok(await until(() => buyer.page.isVisible('#modal #deal-in'), 4000, 'enter'), 'the buyer gets a box to type it');
+  if (SHOTS) { await son.page.screenshot({ path: SHOTS + '/19-carol-code.png' }); await buyer.page.screenshot({ path: SHOTS + '/20-carol-enter.png' }); }
+  await buyer.page.fill('#deal-in', code4 === '1111' ? '2222' : '1111');
+  await buyer.page.click('#deal-form [type="submit"]');
+  ok(await until(async () => /Wrong code/.test(await buyer.page.textContent('#deal-err')), 4000, 'wrong'), 'a wrong code is rejected');
+  const inv0 = Object.values((await Pl(buyer)).inv || {}).reduce((a, b) => a + b, 0);
+  await buyer.page.fill('#deal-in', code4);
+  await buyer.page.click('#deal-form [type="submit"]');
+  ok(await until(async () => !(await state(host)).deals[son.pid] && (await Pl(son)).deals === 1, 5000, 'sold'), 'the right code closes the deal');
+  ok((await Pl(son)).bonus === 85 && (await Pl(son)).stash === 0, "Carol's Son gets +75 and uses up one drug");
+  ok(Object.values((await Pl(buyer)).inv || {}).reduce((a, b) => a + b, 0) === inv0 + 1, 'the buyer gets a random power-up from the shop');
+  ok(await until(() => G(buyer, () => document.querySelector('#modal').hidden), 3000, 'closed'), 'the deal screen closes');
+  // cancel
+  ok(await grab(1), 'grab another one');
+  await G(son, () => window.__gl.send('dealStart', { to: 'random', p: window.__gl.myPos.p }));
+  ok(await until(async () => !!(await state(host)).deals[son.pid], 5000, 'deal2'), 'a random hider can be picked');
+  const buyer2pid = (await state(host)).deals[son.pid].buyer, buyer2 = all.find((ph) => ph.pid === buyer2pid);
+  await buyer2.page.click('#bigalert').catch(() => {});
+  await buyer2.page.click('#sheet [data-act="dealCancel"]');
+  ok(await until(async () => !(await state(host)).deals[son.pid], 5000, 'cancel'), 'the buyer can cancel the meetup');
+  ok(await until(() => G(son, () => /cancelled the deal/.test(window.__gl.feed())), 3000, 'cancel told'), "Carol's Son is told");
+  // husband smells it
+  await G(son, () => window.__gl.send('dealStart', { to: 'random', p: window.__gl.myPos.p }));
+  await until(async () => !!(await state(host)).deals[son.pid], 5000, 'deal3');
+  await G(host, (id) => window.__gl.ageDeal(id, 91000), son.pid);
+  ok(await until(async () => (await state(host)).deals[son.pid]?.smelt && (await G(husband, () => !!document.querySelector('[data-mk^="deal:"]'))), 6000, 'smell'), "after 90 s Carol's Husband sees the meetup spot");
+  // busted
+  const hb0 = (await Pl(husband)).bonus || 0;
+  await G(son, (sp) => window.__gl.send('caught', { who: window.__gl.me.id, by: sp, how: 'self', p: null }), husband.pid);
+  ok(await until(async () => { const s = await state(host); return s.events.some((e) => e.k === 'busted' && e.who === son.pid) && (s.players[husband.pid].bonus || 0) === hb0 + 20 && !s.deals[son.pid]; }, 5000, 'busted'), 'catching Carol\'s Son with drugs: busted, +20 a drug, and the deal is off');
+  await host.page.click('[data-act="toggleMore"]');
+  host.page.once('dialog', (d) => d.accept());
+  await host.page.click('[data-act="endNow"]');
+  ok(await until(async () => (await state(host)).phase === 'ended', 5000, 'end4'), 'Carol Mode round ends');
+  st = await state(host);
+  ok(st.results[son.pid].kingpin && st.results[son.pid].deals === 1, 'the son with the most deals is Kingpin (+100)');
+}
+
 // ---- next round and host hand-off
 await host.page.click('[data-act="again"]');
 ok(await until(async () => (await state(others[0])).phase === 'lobby', 5000, 'again'), 'host starts a new lobby with scores kept');

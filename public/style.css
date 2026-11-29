@@ -1460,3 +1460,19 @@ body.placing-pin #map { cursor: crosshair; }
 #bigalert .ba-x { margin-top: 14px; font-size: 13px; opacity: .75; }
 @keyframes bapop { from { transform: scale(1.08); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #bigalert.go { animation: none; } }
+
+/* Carol Mode: drugs (blue leaves only Carol's Son sees), meetup spots, deal screens */
+.map-pin.drug { background: linear-gradient(180deg, #33c2ff, #0077e6); color: #fff; border-color: #fff; box-shadow: 0 0 0 4px rgba(0,163,255,.25), 0 4px 12px rgba(0,119,230,.5); }
+.map-pin.drug .i { stroke-width: 1.8; }
+.map-pin.drug.meet { animation: drugglow 1.4s ease-in-out infinite; }
+@keyframes drugglow { 50% { box-shadow: 0 0 0 10px rgba(0,163,255,.18), 0 4px 12px rgba(0,119,230,.5); } }
+.goal.son, .goal.son:not(.seeker):not(.out) { background: linear-gradient(180deg, #2aa8ff, #0062cc); }
+.fx.drug .fx-ring { border-color: #00A3FF; }
+.fx.drug .fx-ic { background: linear-gradient(180deg, #33c2ff, #0077e6); color: #fff; }
+.deal-modal h3 { display: flex; align-items: center; gap: 8px; }
+.deal-modal h3 .i { color: #00A3FF; }
+.deal-list { display: grid; gap: 8px; margin: 12px 0; }
+.deal-list .btn { display: flex; align-items: center; gap: 10px; justify-content: flex-start; }
+#modal .deal-code { font-size: 64px; font-weight: 700; letter-spacing: .18em; text-align: center; margin: 10px 0 16px; color: #00A3FF !important; opacity: 1; line-height: 1.1; }
+.deal-in { width: 100%; font-size: 44px; text-align: center; letter-spacing: .3em; padding: 10px; border-radius: 14px; border: 2px solid #00A3FF; background: var(--surface-2, #fff); color: inherit; margin: 8px 0 4px; }
+.deal-err { min-height: 20px; color: #ff3b30; font-weight: 600; text-align: center; margin: 2px 0 8px; }

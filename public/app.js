@@ -32,6 +32,9 @@ const ICONS = {
   treasure: '<path d="M4 10h16v9H4z"/><path d="M4 10a8 5 0 0 1 16 0"/><path d="M11 12h2v3h-2z"/>',
   duel: '<path d="M4 4l9 9M4 4h4M4 4v4"/><path d="M20 4l-9 9M20 4h-4M20 4v4"/><path d="M7 15l-3 3 2 2 3-3M17 15l3 3-2 2-3-3"/>',
   wire: '<path d="M13 2 5 13h6l-1 9 8-11h-6z"/>',
+  drug: '<path d="M12 22v-8"/><path d="M12 14c-1.6-3.2-1.6-7 0-11 1.6 4 1.6 7.8 0 11z"/><path d="M12 14c-3.2-1-5.6-3.6-7-7.5 3.6 1 6 3.7 7 7.5z"/><path d="M12 14c3.2-1 5.6-3.6 7-7.5-3.6 1-6 3.7-7 7.5z"/><path d="M12 14c-2.7.6-5.4.1-8-1.6 2.7-.9 5.4-.6 8 1.6z"/><path d="M12 14c2.7.6 5.4.1 8-1.6-2.7-.9-5.4-.6-8 1.6z"/>',
+  carol: '<path d="M12 22v-8"/><path d="M12 14c-1.6-3.2-1.6-7 0-11 1.6 4 1.6 7.8 0 11z"/><path d="M12 14c-3.2-1-5.6-3.6-7-7.5 3.6 1 6 3.7 7 7.5z"/><path d="M12 14c3.2-1 5.6-3.6 7-7.5-3.6 1-6 3.7-7 7.5z"/>',
+  deal: '<path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/>',
   potato: '<path d="M12 3c1 4 6 5.5 6 11a6 6 0 0 1-12 0c0-3 2-4.5 2.5-6.5 1 1.2 2 2 3 2 .3-2.3-.5-4.5.5-6.5z"/>',
   sprint: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',
   shrink: '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>',
@@ -197,6 +200,9 @@ const BASICS = { hider: ['decoy', 'jammer', 'sonar'], seeker: ['radar'] };
 const STARTER = { hider: { decoy: 1, jammer: 1, sonar: 1 }, seeker: { radar: 1 } };
 const GPS_OK = 20, GPS_POOR = 30; // meters: phone accuracy we trust fully / at all
 const TREASURE_PTS = 30, WIRE_PASS_M = 15, DUEL_PTS = 25;
+// Carol Mode: Carol's Son collects drugs only he can see and meets other hiders to sell them
+const DRUG_PTS = 10, DEAL_PTS = 75, STASH_MAX = 5, DRUG_N = 3, DRUG_R = 12, DEAL_R = 20, DRUG_RESPAWN_MS = 15000;
+const DEAL_SMELL_MS = 90000, DEAL_MAX_MS = 300000, BUST_PTS = 20, KINGPIN_PTS = 100;
 const DUEL_GAMES = ['rps', 'tap', 'react', 'memory'];
 const DUEL_NAMES = { rps: 'Rock paper scissors', tap: 'Tap race', react: 'Reaction test', memory: 'Memory' };
 const MISS_PTS = 10; // a GPS tag that reaches nobody costs the seeker this much
@@ -214,6 +220,7 @@ const MODES = [
   ['treasure', 'Treasure drops', 'Chests pop up out in the open. Grab one for +30'],
   ['duel', 'Showdown', 'Two hiders get paired for a quick head-to-head game: rock paper scissors, tap race, reaction or memory. Winner gets +25'],
   ['wire', 'Live Wire', 'One hider holds a live wire and can see the other hiders. Walk near one to pass it. Holding it when the fuse runs out means you go live: seekers see you for the rest of the round'],
+  ['carol', 'Carol Mode', "Seekers become Carol's Husband. Carol's Son (one or more hiders) collects drugs only he can see and meets other hiders to sell them: the buyer gets a random power-up, the son gets +75"],
   ['potato', 'Hot potato', 'Whoever carries it pings twice as often but scores double'],
   ['sprint', 'Final sprint', 'An extraction point opens near the end. Reach it for +100'],
   ['shrink', 'Shrinking zone', 'The zone closes in over the round'],
@@ -229,6 +236,8 @@ const OPTS = {
   blurM: [[0, 'Exact'], [10, '10 m'], [25, '25 m'], [50, '50 m'], [100, '100 m']],
   tagRadiusM: [[10, '10 m'], [20, '20 m'], [30, '30 m'], [40, '40 m'], [50, '50 m']],
   duelSec: [[60, 'Every 1 min'], [120, 'Every 2 min'], [180, 'Every 3 min'], [300, 'Every 5 min'], [600, 'Every 10 min']],
+  carolSons: [[1, '1'], [2, '2'], [3, '3']],
+  carolSec: [[120, 'Every 2 min'], [180, 'Every 3 min'], [300, 'Every 5 min']],
   wireSec: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min'], [600, '10 min']],
   alarmM: [[0, 'Off'], [20, 'Within 20 m'], [30, 'Within 30 m'], [50, 'Within 50 m'], [75, 'Within 75 m'], [100, 'Within 100 m'], [150, 'Within 150 m'], [200, 'Within 200 m']],
   seekers: [[1, '1'], [2, '2'], [3, '3']],
@@ -247,7 +256,7 @@ const TAG_HINT = {
 const DEFAULT_SETTINGS = {
   hideSec: 120, huntSec: 1200, pingSec: 300, blurM: 25, tagRadiusM: 20, seekers: 1, seekPick: 'random',
   tagMode: 'gps', infection: true, fugitive: false, jail: false, starter: true, drops: true, dropSec: 180, dropM: 10,
-  missions: false, capture: false, potato: false, sprint: false, treasure: false, duel: false, duelSec: 180, wire: false, wireSec: 180,
+  missions: false, capture: false, potato: false, sprint: false, treasure: false, duel: false, duelSec: 180, wire: false, wireSec: 180, carol: false, carolSons: 1, carolSec: 180,
   shrink: true, shrinkStyle: 'smooth', shrinkTo: 0.4, strictZone: true, graceSec: 20,
   alarmM: 50, // seeker alarm: hiders hear the alarm clip on repeat when a seeker is this close (0 = off)
 };
@@ -359,6 +368,16 @@ const P = (id) => S && S.players[id];
 const mine = () => P(me.id);
 const isHost = () => !!S && S.hostId === me.id;
 const alive = (p) => p && !p.caughtAt && !p.extracted;
+// Carol Mode names and roles
+const carolOn = () => !!(S && S.settings.carol);
+const seekWord = (plural) => (carolOn() ? "Carol's Husband" : plural ? 'Seekers' : 'Seeker');
+const isSon = (p) => !!(p && p.son && p.role === 'hider' && alive(p));
+const myDeal = () => Object.values((S && S.deals) || {}).find((x) => x.son === me.id || x.buyer === me.id) || null;
+// who a Carol's Son can sell to: free hiders online who aren't a son themselves and aren't already in a deal
+function dealPool(s, son) {
+  const busy = new Set(Object.values(s.deals || {}).map((x) => x.buyer));
+  return liveHiders(s, son).filter((id) => !s.players[id].son && !busy.has(id));
+}
 const nm = (id) => esc(P(id)?.name || 'Someone');
 const colorOf = (id) => P(id)?.color || '#fff';
 function fmt(ms) {
@@ -1084,6 +1103,13 @@ function handle(m, self) {
           return;
         }
         w.caughtAt = now; w.caughtBy = by;
+        if (w.son && (w.stash || 0) > 0 && by && s.players[by]) { // Busted: Carol's Husband takes the stash as points
+          const pts = BUST_PTS * w.stash, b = s.players[by];
+          b.bonus = (b.bonus || 0) + pts; credit(s, by, pts);
+          s.events.push({ id: evId(), k: 'busted', who: d.who, by, n: w.stash, pts, t: now });
+          w.stash = 0;
+        }
+        for (const [k, x] of Object.entries(s.deals || {})) if (k === d.who || x.buyer === d.who) endDeal(s, k, 'out', d.who, now);
         const hadItems = Object.values(w.inv || {}).some((n) => n > 0);
         w.inv = {}; w.fx = {};
         if (s.potato && s.potato.holder === d.who) { potatoHand(s, now); s.potato.holder = null; s.potato.p = Array.isArray(d.p) ? d.p : randomSpotIn(currentZone(now) || s.zone); }
@@ -1125,7 +1151,7 @@ function handle(m, self) {
       });
       break;
     }
-    case 'claim': case 'mission': case 'flag': case 'treasure': case 'potato': case 'potatoDrop': case 'breakout': case 'extract': {
+    case 'claim': case 'mission': case 'flag': case 'treasure': case 'potato': case 'potatoDrop': case 'breakout': case 'extract': case 'drug': case 'dealHere': {
       if (!isHost() || S.phase !== 'hunting') return;
       const q = S.players[m.from];
       if (!q || !Array.isArray(d.p) || !d.p.every(Number.isFinite)) return;
@@ -1185,6 +1211,28 @@ function handle(m, self) {
       if (m.t === 'treasure') {
         if (!S.treasure || S.treasure.id !== d.id || q.role !== 'hider' || !alive(q) || !ok(S.treasure.p, dropR())) return;
         hostApply((s) => { const w = s.players[m.from]; w.bonus = (w.bonus || 0) + TREASURE_PTS; credit(s, m.from, TREASURE_PTS); s.events.push({ id: evId(), k: 'treasureGot', who: m.from, p: s.treasure.p, t: now }); s.treasure = null; s.nextTreasureAt = now + 90000; });
+      }
+      if (m.t === 'drug') {
+        const x = (S.drugs || []).find((y) => y.id === d.id);
+        if (!x || !q.son || (q.stash || 0) >= STASH_MAX || !ok(x.p, DRUG_R)) return;
+        hostApply((s) => {
+          const w = s.players[m.from];
+          s.drugs = s.drugs.filter((y) => y.id !== d.id);
+          w.stash = (w.stash || 0) + 1; w.bonus = (w.bonus || 0) + DRUG_PTS; credit(s, m.from, DRUG_PTS);
+          s.nextDrugAt = now + DRUG_RESPAWN_MS;
+          s.events.push({ id: evId(), k: 'drugGot', who: m.from, n: w.stash, t: now });
+        });
+      }
+      if (m.t === 'dealHere') {
+        const dl = Object.values(S.deals || {}).find((x) => x.id === d.id);
+        if (!dl || (m.from !== dl.son && m.from !== dl.buyer) || !ok(dl.p, DEAL_R)) return;
+        const k = m.from === dl.son ? 'inSon' : 'inBuyer';
+        if (dl[k]) return;
+        hostApply((s) => {
+          const x = s.deals[dl.son]; if (!x) return;
+          x[k] = now;
+          if (x.inSon && x.inBuyer && !x.code) { x.code = String(1000 + Math.floor(Math.random() * 9000)); s.events.push({ id: evId(), k: 'dealReady', son: x.son, buyer: x.buyer, t: now }); }
+        });
       }
       if (m.t === 'potato') {
         if (!S.potato || S.potato.holder || !ok(S.potato.p)) return;
@@ -1263,6 +1311,45 @@ function handle(m, self) {
       const t = S.players[d.to];
       if (!t || t.role !== 'hider' || t.caughtAt || t.extracted || d.to === m.from) return;
       hostApply((s) => { s.wire.from = m.from; s.wire.holder = d.to; s.wire.at = Date.now(); s.events.push({ id: evId(), k: 'wirePass', from: m.from, to: d.to, t: Date.now() }); });
+      break;
+    }
+    case 'dealStart': {
+      if (!isHost() || !S || S.phase !== 'hunting' || !S.settings.carol) return;
+      const q = S.players[m.from];
+      if (!isSon(q) || (q.stash || 0) < 1 || (S.deals || {})[m.from]) return;
+      const pool = dealPool(S, m.from);
+      const to = d.to === 'random' ? pick(pool) : pool.includes(d.to) ? d.to : null;
+      if (!to) return;
+      const near = Array.isArray(d.p) && d.p.length === 2 && d.p.every(Number.isFinite) ? d.p : null;
+      hostApply((s) => {
+        const now = Date.now();
+        s.deals = s.deals || {};
+        s.deals[m.from] = { id: 'dl' + Math.random().toString(36).slice(2, 8), son: m.from, buyer: to, p: meetSpot(currentZone(now) || s.zone, near), at: now, inSon: 0, inBuyer: 0, code: null, smelt: false };
+        s.events.push({ id: evId(), k: 'dealStart', son: m.from, buyer: to, t: now });
+      });
+      break;
+    }
+    case 'dealCancel': {
+      if (!isHost() || !S) return;
+      const dl = Object.values(S.deals || {}).find((x) => x.id === d.id);
+      if (!dl || (m.from !== dl.son && m.from !== dl.buyer)) return;
+      hostApply((s) => endDeal(s, dl.son, 'cancel', m.from, Date.now()));
+      break;
+    }
+    case 'dealCode': {
+      if (!isHost() || !S || S.phase !== 'hunting') return;
+      const dl = Object.values(S.deals || {}).find((x) => x.id === d.id);
+      if (!dl || m.from !== dl.buyer || !dl.code) return;
+      const now = Date.now();
+      if (String(d.code || '').trim() !== dl.code) { hostApply((s) => { s.events.push({ id: evId(), k: 'dealWrong', son: dl.son, buyer: dl.buyer, t: now }); }); return; }
+      hostApply((s) => {
+        const a = s.players[dl.son], b = s.players[dl.buyer];
+        delete s.deals[dl.son];
+        const item = giveShop(b, pick(Object.keys(SHOP).filter((k) => SHOP[k].role === 'hider'))); // a random power-up from the hider shop
+        a.stash = Math.max(0, (a.stash || 0) - 1); a.deals = (a.deals || 0) + 1;
+        a.bonus = (a.bonus || 0) + DEAL_PTS; credit(s, dl.son, DEAL_PTS);
+        s.events.push({ id: evId(), k: 'dealDone', son: dl.son, buyer: dl.buyer, item, t: now });
+      });
       break;
     }
     case 'duelRes': {
@@ -1420,7 +1507,7 @@ function startRound() {
       p.role = seekers.has(id) ? 'seeker' : 'hider';
       p.startRole = p.role;
       if (seekers.has(id)) p.seekerCount = (p.seekerCount || 0) + 1; else if (s.settings.fugitive) p.runnerCount = (p.runnerCount || 0) + 1;
-      p.caughtAt = null; p.caughtBy = null; p.fx = {}; p.bonus = 0; p.potatoMs = 0; p.live = false; p.extracted = null; p.mission = null; p.flags = 0; p.missionsDone = 0;
+      p.caughtAt = null; p.caughtBy = null; p.fx = {}; p.bonus = 0; p.potatoMs = 0; p.live = false; p.extracted = null; p.mission = null; p.flags = 0; p.missionsDone = 0; p.son = false; p.stash = 0; p.deals = 0;
       p.inv = s.settings.starter ? { ...STARTER[p.role] } : {};
       p.banked = 0;
       for (const [k, n] of Object.entries(p.bank || {})) { // shop items saved for a round with this role
@@ -1430,6 +1517,11 @@ function startRound() {
       }
     }
     s.wallet = s.wallet || {}; s.lockdownUntil = 0;
+    s.drugs = []; s.deals = {}; s.nextDrugAt = Infinity;
+    if (s.settings.carol) { // Carol's Sons: random hiders, always leaving at least one hider to sell to
+      const hs = shuffle(ids.filter((id) => !seekers.has(id)));
+      hs.slice(0, Math.max(1, Math.min(s.settings.carolSons || 1, hs.length - 1))).forEach((id) => { s.players[id].son = true; });
+    }
     s.drops = []; s.flags = []; s.jail = null; s.potato = null; s.sprint = null; s.treasure = null; s.wire = null; s.duel = null; s.nextDuelAt = Infinity; s.nextTreasureAt = Infinity; s.nextWireAt = Infinity; s.blackoutUntil = 0; s.trackerUntil = 0; s.fogUntil = 0; s.silenceUntil = 0; s.jailCooldownUntil = 0;
     const now = Date.now();
     s.round++; s.phase = 'hiding';
@@ -1463,6 +1555,7 @@ function setupModes(s) {
   const t0 = Date.now();
   if (s.settings.treasure) s.nextTreasureAt = t0 + 60000;
   if (s.settings.wire) armWire(s, t0);
+  if (s.settings.carol) { s.drugs = Array.from({ length: DRUG_N }, () => newDrug(s)); s.nextDrugAt = Infinity; }
   if (s.settings.duel) s.nextDuelAt = t0 + Math.min(60, s.settings.duelSec || 180) * 1000;
   if (s.settings.sprint) s.sprint = { at: s.huntEnd - Math.max(60, Math.min(300, s.settings.huntSec * 0.2)) * 1000, p: null };
 }
@@ -1505,6 +1598,12 @@ function endRound(s, why) {
     res[id].pts += p.bonus || 0;
   }
   for (const e of s.events) if (e.k === 'catch' && e.by && res[e.by]) { res[e.by].catches++; res[e.by].pts += 50; }
+  if (s.settings.carol) { // Kingpin: the Carol's Son with the most deals gets +100 (ties share it)
+    const sons = Object.entries(s.players).filter(([, p]) => p.son);
+    const top = Math.max(0, ...sons.map(([, p]) => p.deals || 0));
+    for (const [id, p] of sons) { res[id].son = true; res[id].deals = p.deals || 0; if (top > 0 && p.deals === top) { res[id].kingpin = true; res[id].pts += KINGPIN_PTS; } }
+    s.drugs = []; s.deals = {};
+  }
   for (const r of Object.values(res)) r.pts = Math.max(0, r.pts);
   s.results = res;
   s.wallet = s.wallet || {};
@@ -1559,6 +1658,29 @@ function hostDuelTick(now) {
   const has = (id) => d.res[id] != null;
   if ((has(d.a) && has(d.b)) || now > d.until || (out(d.a) && (has(d.b) || out(d.b))) || (out(d.b) && has(d.a))) hostApply((s) => resolveDuel(s, now));
 }
+function newDrug(s) { return { id: 'dr' + Math.random().toString(36).slice(2, 8), p: randomSpotIn(currentZone(Date.now()) || s.zone) }; }
+function meetSpot(z, near) { // a meetup spot 40 to 120 m from Carol's Son, inside the zone
+  if (near) {
+    const inner = G.scaleZone(z, 0.85);
+    for (let i = 0; i < 80; i++) { const pt = G.randomInDisk(near, 120); if (G.dist(pt, near) >= 40 && G.inZone(pt, inner)) return pt; }
+  }
+  return randomSpotIn(z, near, 40);
+}
+function endDeal(s, son, why, by, now) {
+  const d = s.deals && s.deals[son]; if (!d) return;
+  delete s.deals[son];
+  s.events.push({ id: evId(), k: 'dealEnd', son, buyer: d.buyer, why, by, t: now });
+}
+function hostCarolTick(now) {
+  if (!S.settings.carol) return;
+  if ((S.drugs || []).length < DRUG_N && now >= (S.nextDrugAt || 0) && now < S.huntEnd - 20000) hostApply((s) => { s.drugs = s.drugs || []; s.drugs.push(newDrug(s)); s.nextDrugAt = now + DRUG_RESPAWN_MS; });
+  for (const d of Object.values(S.deals || {})) {
+    const a = S.players[d.son], b = S.players[d.buyer];
+    const out = !isSon(a) || !b || b.role !== 'hider' || !alive(b);
+    if (out || now > d.at + DEAL_MAX_MS) hostApply((s) => endDeal(s, d.son, out ? 'out' : 'timeout', null, now));
+    else if (!d.smelt && !d.code && now > d.at + DEAL_SMELL_MS) hostApply((s) => { const x = s.deals[d.son]; if (!x) return; x.smelt = true; s.events.push({ id: evId(), k: 'dealSmell', son: x.son, buyer: x.buyer, t: now }); });
+  }
+}
 function hostModesTick(now) {
   const st = S.settings;
   if (st.treasure && !S.treasure && now >= (S.nextTreasureAt || Infinity) && now < S.huntEnd - 30000) hostApply((s) => {
@@ -1566,6 +1688,7 @@ function hostModesTick(now) {
     s.nextTreasureAt = Infinity; s.events.push({ id: evId(), k: 'treasure', t: now });
   });
   hostDuelTick(now);
+  hostCarolTick(now);
   if (!S.wire) { if (st.wire && now >= (S.nextWireAt || Infinity) && now < S.huntEnd - 60000) hostApply((s) => armWire(s, now)); return; }
   const h = S.players[S.wire.holder];
   if (!h || h.role !== 'hider' || h.caughtAt || h.extracted) { // holder is out: the wire jumps to someone else, same fuse
@@ -1630,13 +1753,15 @@ function phaseChanged(from, to) {
     sheetCollapsed = false;
     const r = mine()?.role;
     beep('start'); buzz([200, 100, 200]);
-    toast(r === 'seeker' ? 'You\'re a <b>SEEKER</b>. Wait for the hunt.' : 'You\'re a <b>HIDER</b>. Go hide in the zone.', r === 'seeker' ? 'seeker' : 'hider', r === 'seeker' ? 'eye' : 'hide');
+    toast(r === 'seeker' ? `You're <b>${seekWord().toUpperCase()}</b>. Wait for the hunt.` : mine()?.son ? "You're <b>CAROL'S SON</b>. Go hide in the zone." : 'You\'re a <b>HIDER</b>. Go hide in the zone.', r === 'seeker' ? 'seeker' : 'hider', r === 'seeker' ? 'eye' : mine()?.son ? 'drug' : 'hide');
+    if (mine()?.son) bigAlert('drug', "YOU'RE CAROL'S SON", `When the hunt starts, blue leaves (drugs) pop up on your map. Only you can see them. Grab them, then meet other hiders to sell: +${DEAL_PTS} a deal.`, 12000);
+    else if (r === 'seeker' && S.settings.carol) bigAlert('eye', "YOU'RE CAROL'S HUSBAND", "Catch the hiders. Catch Carol's Son holding drugs for +20 a drug.", 8000);
     requestWake();
     if (S.zone) fitZone(S.zone);
   }
   if (to === 'hunting' && from) {
     beep('alarm'); buzz([300, 100, 300]);
-    toast(mine()?.role === 'seeker' ? 'The hunt is on. Go!' : 'Seekers are moving. Stay hidden.', mine()?.role === 'seeker' ? 'seeker' : 'hider', 'clock');
+    toast(mine()?.role === 'seeker' ? 'The hunt is on. Go!' : (carolOn() ? "Carol's Husband is moving. Stay hidden." : 'Seekers are moving. Stay hidden.'), mine()?.role === 'seeker' ? 'seeker' : 'hider', 'clock');
   }
   if (to === 'ended') {
     endMore = false; endSplash();
@@ -1728,8 +1853,93 @@ function onEvent(e) {
     if (p && p.role === 'seeker') { if (myPos) send('seekerLoc', { p: myPos.p }); toast('A hider used sonar: they see you for 30 s.', 'seeker', 'sonar'); }
     else { L_.sonarUntil = hostNow() + 30000; toast(`Sonar by <b>${nm(e.by)}</b>: seekers visible for 30 s`, 'hider', 'sonar'); }
   }
+  carolEvent(e, p, self_);
   sabotageEvent(e, p, self_);
 }
+// Carol Mode on this phone: drugs, deals, busts
+function carolEvent(e, p, self_) {
+  const fresh = hostNow() - e.t < 15000;
+  const dealModalOpen = () => !$('#modal').hidden && !!$('#modal .deal-modal');
+  switch (e.k) {
+    case 'drugGot':
+      if (self_(e.who)) { beep('tag'); buzz([60, 40, 160]); fx('drug', `+${DRUG_PTS}`, 'drug'); toast(`Drugs grabbed. +${DRUG_PTS}. Stash <b>${e.n}/${STASH_MAX}</b>`, 'good', 'drug'); }
+      break;
+    case 'dealStart':
+      if (self_(e.son)) { toast(`Deal set with <b>${nm(e.buyer)}</b>. Meet at the blue spot on your map.`, 'good', 'deal'); if (dealModalOpen()) closeModal(); }
+      else if (self_(e.buyer)) {
+        toast(`<b>${nm(e.son)}</b> (Carol's Son) wants to sell you drugs. Meet at the blue spot on your map.`, 'good', 'deal');
+        if (fresh) { beep('alarm'); buzz([200, 80, 200, 80, 400]); bigAlert('drug', 'DRUG DEAL', `<b>${nm(e.son)}</b> (Carol's Son) wants to meet up to sell you drugs. The meetup spot is on your map.`, 60000); }
+      }
+      break;
+    case 'dealReady':
+      if (!fresh || !(self_(e.son) || self_(e.buyer))) break;
+      beep('alarm'); buzz([100, 60, 100]);
+      $('#bigalert') && ($('#bigalert').hidden = true);
+      if (self_(e.son)) dealCodeModal(); else dealEnterModal();
+      break;
+    case 'dealWrong':
+      if (self_(e.buyer)) { buzz([300]); const er = $('#deal-err'); if (er) { er.textContent = 'Wrong code. Ask Carol\'s Son again.'; $('#deal-in').value = ''; } else toast('Wrong code. Ask Carol\'s Son again.', 'seeker', 'alert'); }
+      else if (self_(e.son)) toast(`<b>${nm(e.buyer)}</b> typed the wrong code`, '', 'deal');
+      break;
+    case 'dealDone':
+      if (dealModalOpen()) closeModal();
+      if (self_(e.son)) { beep('ping'); fx('drug', `Sold! +${DEAL_PTS}`, 'drug'); toast(`Sold to <b>${nm(e.buyer)}</b>. +${DEAL_PTS} points`, 'good', 'drug'); }
+      else if (self_(e.buyer)) { beep('ping'); fx(e.item, ITEM_INFO[e.item]?.name || 'Power-up', 'drug'); toast(`Deal done. You got <b>${ITEM_INFO[e.item]?.name || e.item}</b>. It's in Power-ups.`, 'good', e.item); }
+      break;
+    case 'dealEnd': {
+      if (!(self_(e.son) || self_(e.buyer))) break;
+      if (dealModalOpen()) closeModal();
+      const other = self_(e.son) ? e.buyer : e.son;
+      if (e.why === 'cancel') toast(self_(e.by) ? 'You cancelled the deal.' : `<b>${nm(e.by)}</b> cancelled the deal.`, '', 'deal');
+      else if (e.why === 'timeout') toast('The deal timed out.', '', 'deal');
+      else toast(`Deal's off: <b>${nm(e.by && !self_(e.by) ? e.by : other)}</b> is out.`, '', 'deal');
+      if (self_(e.son)) L_.dealPromptAt = hostNow() + 30000; // a fresh prompt soon after a deal falls through
+      break;
+    }
+    case 'dealSmell':
+      if (self_(e.son) || self_(e.buyer)) { beep('warn'); buzz([200, 80, 200]); toast("Carol's Husband smells something. He can see your meetup spot now. Hurry!", 'seeker', 'alert'); }
+      else if (p && p.role === 'seeker') { beep('alarm'); toast("You smell a drug deal. The meetup spot is on your map. Go bust them!", 'seeker', 'deal'); }
+      break;
+    case 'busted':
+      if (self_(e.by)) { fx('drug', `Busted! +${e.pts}`, 'blue'); toast(`BUSTED! You caught Carol's Son with ${e.n} drug${e.n > 1 ? 's' : ''}. +${e.pts}`, 'good', 'drug'); }
+      else toast(`BUSTED! <b>${nm(e.by)}</b> caught Carol's Son <b>${nm(e.who)}</b> holding ${e.n} drug${e.n > 1 ? 's' : ''}`, 'seeker', 'drug');
+      break;
+  }
+}
+function dealSell(to) { if (myPos) send('dealStart', { to, p: myPos.p }); else send('dealStart', { to }); }
+function dealPickModal(prompted) {
+  const p = mine(); if (!isSon(p) || myDeal()) return;
+  const pool = dealPool(S, me.id);
+  if (!(p.stash > 0)) { modal(`<div class="deal-modal"><h3>${ic('drug')} Your stash is empty</h3><p>Grab the blue leaves on your map first. Only you can see them.</p><button class="btn dark" data-act="closeModal" style="width:100%">OK</button></div>`); return; }
+  if (!pool.length) { modal(`<div class="deal-modal"><h3>${ic('drug')} Nobody to sell to</h3><p>Every other hider is caught or already in a deal. Try again in a bit.</p><button class="btn dark" data-act="closeModal" style="width:100%">OK</button></div>`); return; }
+  modal(`<div class="deal-modal"><h3>${ic('drug')} ${prompted ? 'Time to make a deal' : 'Sell drugs'}</h3>
+    <p class="hint">Stash ${p.stash}/${STASH_MAX}. Pick a hider to meet, or let the game pick. A meetup spot shows on both your maps. Sell one for +${DEAL_PTS}.</p>
+    <div class="deal-list">${pool.map((id) => `<button class="btn" data-deal="to" data-id="${id}">${avatar(P(id))}<span>${nm(id)}</span></button>`).join('')}</div>
+    <button class="btn primary big" data-deal="to" data-id="random" style="width:100%">Random hider</button>
+    <button class="btn ghost" data-act="closeModal" style="width:100%;margin-top:8px">Not now</button></div>`);
+}
+function dealCodeModal() {
+  const d = myDeal(); if (!d || d.son !== me.id || !d.code) return;
+  modal(`<div class="deal-modal"><h3>${ic('drug')} You're both here</h3><p>Show <b>${nm(d.buyer)}</b> this code. They type it on their phone.</p>
+    <p class="deal-code mono">${d.code}</p>
+    <button class="btn ghost" data-deal="cancel" style="width:100%">Cancel deal</button></div>`);
+}
+function dealEnterModal() {
+  const d = myDeal(); if (!d || d.buyer !== me.id || !d.code) return;
+  modal(`<div class="deal-modal"><h3>${ic('drug')} Enter the code</h3><p>Type the 4-digit code on <b>${nm(d.son)}</b>'s phone.</p>
+    <form id="deal-form"><input id="deal-in" class="deal-in mono" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000" aria-label="4-digit code">
+    <p id="deal-err" class="deal-err" role="alert"></p>
+    <button type="submit" class="btn primary big" style="width:100%">Buy</button></form>
+    <button class="btn ghost" data-deal="cancel" style="width:100%;margin-top:8px">Cancel deal</button></div>`);
+  const inp = $('#deal-in');
+  $('#deal-form').onsubmit = (ev) => { ev.preventDefault(); const v = inp.value.replace(/\D/g, ''); if (v.length !== 4) { $('#deal-err').textContent = 'The code is 4 digits.'; return; } const dl = myDeal(); if (dl) send('dealCode', { id: dl.id, code: v }); };
+  setTimeout(() => inp.focus(), 50);
+}
+$('#modal').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-deal]'); if (!b) return;
+  if (b.dataset.deal === 'to') { closeModal(); dealSell(b.dataset.id); }
+  if (b.dataset.deal === 'cancel') { const d = myDeal(); if (d) send('dealCancel', { id: d.id }); closeModal(); }
+});
 // full-screen blue alert for 5 s, like out of zone: everyone sees a catch, and a hider sees any power that shows
 // the seekers where they are (decoys, cloaks and other powers that don't give them away don't trigger it)
 const REVEALS = { radar: ['radar', 'RADAR', 'You pinged to the seekers'], xray: ['xray', 'X-RAY', 'Your exact spot pinged. Move!'],
@@ -2064,6 +2274,17 @@ function clientTick() {
       if (G.dist(myPos.p, x.p) <= WIRE_PASS_M + Math.min(10, (myPos.acc || 0) / 2)) { sendOnce('wire', 'wirePass', { to: id }, now, 3000); break; }
     }
     if (S.duel && (S.duel.a === me.id || S.duel.b === me.id) && !L_.duelShown[duelKey(S.duel)] && $('#modal').hidden) { beep('alarm'); buzz([100, 60, 100]); openDuel(); }
+    if (isSon(p)) { // Carol's Son gets nudged to make a deal every few minutes
+      const every = (S.settings.carolSec || 180) * 1000;
+      if (L_.dealPromptAt == null) L_.dealPromptAt = S.huntStart + Math.min(60000, every);
+      if (now >= L_.dealPromptAt) {
+        L_.dealPromptAt = now + every;
+        if (!myDeal()) {
+          if (!(p.stash > 0)) toast('Time to deal, but your stash is empty. Grab the blue leaves on your map.', 'hider', 'drug');
+          else if (dealPool(S, me.id).length && $('#modal').hidden) { beep('alarm'); buzz([100, 60, 100]); dealPickModal(true); }
+        }
+      }
+    }
     if (S.potato && S.potato.holder === me.id) { // hot potato: an extra ping halfway between the normal ones
       const h = Math.floor((now - S.huntStart) / (pingMs() / 2));
       if (h % 2 === 1 && h > L_.lastPotN) { L_.lastPotN = h; sendPing('potato'); toast('Hot potato ping', 'hider', 'potato'); }
@@ -2122,6 +2343,9 @@ function reachThings(p, now) {
   }
   if (p.mission && near(p.mission.p)) sendOnce('m' + p.mission.id, 'mission', { id: p.mission.id }, now);
   if (S.treasure && near(S.treasure.p, dropR())) sendOnce('tr' + S.treasure.id, 'treasure', { id: S.treasure.id }, now);
+  if (isSon(p) && (p.stash || 0) < STASH_MAX) for (const x of S.drugs || []) if (near(x.p, DRUG_R)) sendOnce('drug' + x.id, 'drug', { id: x.id }, now);
+  const dl = myDeal();
+  if (dl && !dl[dl.son === me.id ? 'inSon' : 'inBuyer'] && near(dl.p, DEAL_R)) sendOnce('deal' + dl.id, 'dealHere', { id: dl.id }, now, 3000);
   if (S.potato && !S.potato.holder && near(S.potato.p)) sendOnce('potato' + S.potato.p.join(), 'potato', {}, now);
   if (S.sprint && S.sprint.p && near(S.sprint.p)) sendOnce('extract', 'extract', {}, now);
   if (S.jail && near(S.jail.p) && now >= (S.jailCooldownUntil || 0) && Object.values(S.players).some((x) => x.role === 'hider' && x.caughtAt)) sendOnce('breakout', 'breakout', {}, now, 6000);
@@ -2374,7 +2598,7 @@ function renderHud() {
     roleEl.hidden = false;
     const out = (p.caughtAt && !S.settings.infection) || p.extracted;
     roleEl.className = 'pill ' + (out ? 'caught' : p.role);
-    roleEl.textContent = p.extracted ? 'Escaped' : p.caughtAt ? (S.settings.infection ? 'Caught · Seeker' : 'Caught') : p.role === 'seeker' ? 'Seeker' : 'Hider';
+    roleEl.textContent = p.extracted ? 'Escaped' : p.caughtAt ? (S.settings.infection ? 'Caught · Seeker' : 'Caught') : p.role === 'seeker' ? seekWord() : isSon(p) ? "Carol's Son" : 'Hider';
   } else roleEl.hidden = true;
   if (S.phase === 'hiding') { t.textContent = fmt(S.huntStart - now); sub.innerHTML = 'until seekers are released'; }
   else if (S.phase === 'hunting') {
@@ -2430,13 +2654,23 @@ function renderMarks() {
   const info = (key, fn) => { markInfo.set(key, fn); return key; };
   const pin = (pt, html, z = 700, size = 34, key = '') => L.marker(pt, { icon: L.divIcon({ className: '', html: key ? `<div class="mk" data-mk="${key}">${html}</div>` : html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }), zIndexOffset: z, interactive: false }).addTo(layers.marks);
   const ring = (pt, color, r = REACH_M) => L.circle(pt, { radius: r, color, weight: 1.5, dashArray: '4 5', opacity: .7, fillOpacity: .06, interactive: false }).addTo(layers.marks);
-  const BLUE = ROLE_INK.seeker, INK = ROLE_INK.hider, RED = EXPOSED_INK;
+  const BLUE = ROLE_INK.seeker, INK = ROLE_INK.hider, RED = EXPOSED_INK, DRUG_INK = '#00A3FF';
   const obj = (key, pt, icon, title, text) => info(key, () => ({ p: pt, icon, title, lines: [text] }));
   if (S.phase === 'hunting') {
     for (const x of S.drops || []) if (!x.claimedBy) { ring(x.p, BLUE, dropR()); pin(x.p, `<div class="map-pin solid bob">${ic('drops')}</div>`, 700, 28, obj('drop:' + x.id, x.p, 'drops', 'Supply drop', 'A free power-up. Walk into the ring to grab it. Seekers can grab it too.')); }
     S.flags?.forEach((f, i) => { ring(f.p, f.by ? INK : BLUE); pin(f.p, `<div class="map-pin ${f.by ? 'dark' : 'blue'}">${ic('capture')}</div>`, 700, 34, obj('flag:' + (f.id || i), f.p, 'capture', f.by ? 'Captured point' : 'Capture point', f.by ? `Captured by ${esc(P(f.by)?.name || 'a hider')}.` : 'Hiders: stand in the ring to capture it for points.')); });
     if (S.jail) { ring(S.jail.p, INK); pin(S.jail.p, `<div class="map-pin dark">${ic('jail')}</div>`, 700, 34, obj('jail', S.jail.p, 'jail', 'Jail', 'Caught hiders wait here. A free hider who walks into the ring breaks them out.')); }
     if (S.treasure) { ring(S.treasure.p, BLUE, dropR()); pin(S.treasure.p, `<div class="map-pin solid bob">${ic('treasure')}</div>`, 700, 28, obj('treasure', S.treasure.p, 'treasure', 'Treasure', 'Hiders: grab it for +30.')); }
+    if (S.settings.carol) {
+      if (isSon(p)) for (const x of S.drugs || []) { ring(x.p, DRUG_INK, DRUG_R); pin(x.p, `<div class="map-pin drug bob">${ic('drug')}</div>`, 700, 30, obj('drug:' + x.id, x.p, 'drug', 'Drugs', `Only you can see these. Walk into the ring to add them to your stash (+${DRUG_PTS}).`)); }
+      for (const dl of Object.values(S.deals || {})) {
+        const mineD = dl.son === me.id || dl.buyer === me.id;
+        if (!mineD && !(iSeek && dl.smelt)) continue;
+        const other = dl.son === me.id ? dl.buyer : dl.son;
+        ring(dl.p, DRUG_INK, DEAL_R);
+        pin(dl.p, `<div class="map-pin drug meet bob">${ic('deal')}</div>`, 800, 34, obj('deal:' + dl.id, dl.p, 'deal', mineD ? 'Meetup spot' : 'Drug deal', mineD ? `Meet ${esc(P(other)?.name || 'them')} here. Both of you get inside the ring.` : "Carol's Son is selling drugs here. Go bust him!"));
+      }
+    }
     if (S.potato && !S.potato.holder) { ring(S.potato.p, BLUE); pin(S.potato.p, `<div class="map-pin blue bob">${ic('potato')}</div>`, 700, 34, obj('potato', S.potato.p, 'potato', 'Hot potato', 'Nobody is holding it. Whoever picks it up has to pass it on before it goes off.')); }
     if (S.sprint && S.sprint.p) { ring(S.sprint.p, BLUE); pin(S.sprint.p, `<div class="map-pin solid bob">${ic('sprint')}</div>`, 800, 34, obj('sprint', S.sprint.p, 'sprint', 'Extraction point', 'Final sprint: hiders who reach the ring before time runs out get a bonus.')); }
     if (iSeek && now < (L_.trailUntil || 0) && myPos) { // hot trail: the nearest hider, live, with a line from you to them
@@ -2631,8 +2865,8 @@ const CORE = [
   ['jail', 'jail', 'Jailbreak', 'Caught hiders go to jail and can be freed'],
   ['fugitive', 'fugitive', 'Fugitive', 'One runner, everyone else hunts'],
 ];
-const OTHER_MODES = ['missions', 'capture', 'treasure', 'duel', 'wire', 'potato', 'sprint'];
-const SHORT = { capture: 'Capture points', treasure: 'Treasure drops', duel: 'Showdown', wire: 'Live wire', potato: 'Hot potato', sprint: 'Final sprint', starter: 'Starter power-ups', drops: 'Supply drops', shrink: 'Shrinking zone', strictZone: 'Strict zone', missions: 'Missions' };
+const OTHER_MODES = ['missions', 'capture', 'treasure', 'duel', 'wire', 'carol', 'potato', 'sprint'];
+const SHORT = { carol: 'Carol Mode', capture: 'Capture points', treasure: 'Treasure drops', duel: 'Showdown', wire: 'Live wire', potato: 'Hot potato', sprint: 'Final sprint', starter: 'Starter power-ups', drops: 'Supply drops', shrink: 'Shrinking zone', strictZone: 'Strict zone', missions: 'Missions' };
 const coreOf = (s) => (s.fugitive ? 'fugitive' : s.jail ? 'jail' : s.infection ? 'infection' : 'classic');
 function modeInfoModal() {
   const row = (icn, t, d) => `<div class="mi-row">${ic(icn)}<div><b>${t}</b><span>${d}</span></div></div>`;
@@ -2711,11 +2945,13 @@ function renderLobby() {
     ${s.drops || s.treasure ? set('Drop size', 'dropM', s.dropM || 10) : ''}
     ${s.duel ? set('Showdowns', 'duelSec', s.duelSec, 's2') : ''}
     ${s.wire ? set('Live wire fuse', 'wireSec', s.wireSec) : ''}
+    ${s.carol ? set("Carol's Sons", 'carolSons', s.carolSons || 1) + set('Deal prompts', 'carolSec', s.carolSec || 180) : ''}
   </div>` : `<div class="mode-lines" style="margin:0">
     <div>${ic('clock')}<span class="txt"><b>${optLabel('hideSec', s.hideSec)}</b> to hide, then a <b>${optLabel('huntSec', s.huntSec)}</b> hunt</span></div>
     <div>${ic('pin')}<span class="txt">Hiders ping every <b>${optLabel('pingSec', s.pingSec)}</b>${+s.blurM ? `, fuzzed by ${optLabel('blurM', s.blurM)}` : ', exact spot'}</span></div>
     <div>${ic('tag')}<span class="txt">${s.tagMode === 'gps' ? `Tag by getting within <b>${optLabel('tagRadiusM', s.tagRadiusM)}</b>` : s.tagMode === 'honor' ? 'Honor tags: tag them for real, they confirm' : 'Photo tags: snap them, they confirm'}</span></div>
     <div>${ic('eye')}<span class="txt">${s.fugitive ? `One runner${s.seekPick === 'choose' ? ' (the host picks)' : ''}, everyone else seeks` : s.seekPick === 'choose' ? 'The host picks the seekers' : `<b>${s.seekers}</b> random seeker${s.seekers > 1 ? 's' : ''} to start`}</span></div>
+    ${s.carol ? `<div>${ic('carol')}<span class="txt">Carol Mode: <b>${s.carolSons || 1}</b> Carol's Son${(s.carolSons || 1) > 1 ? 's' : ''} sell drugs to hiders. Seekers are Carol's Husband</span></div>` : ''}
     ${+s.alarmM ? `<div>${ic('sonar')}<span class="txt">Hiders' phones play an alarm when a seeker is within <b>${s.alarmM} m</b>. It gets louder the closer they get</span></div>` : ''}
   </div>`;
   const rulesSum = `${optLabel('hideSec', s.hideSec)} to hide · ${optLabel('huntSec', s.huntSec)} hunt · ping every ${optLabel('pingSec', s.pingSec)}`;
@@ -2775,6 +3011,12 @@ function modeLines(p, now) {
     if (p.mission) L2.push(row('missions', `Secret mission: reach your target, ${far(p.mission.p)}`));
     for (const f of S.flags || []) if (L_.capStart[f.id]) L2.push(row('capture', `Capturing: <b>${Math.min(100, Math.floor((now - L_.capStart[f.id]) / 600))}%</b> · stay put`));
     if (S.jail && Object.values(S.players).some((x) => x.role === 'hider' && x.caughtAt)) L2.push(row('jail', `Friends in jail, ${far(S.jail.p)}${now < (S.jailCooldownUntil || 0) ? ' · locked for ' + fmt(S.jailCooldownUntil - now) : ''}`));
+    const dl = myDeal(), cancel = '<button class="btn small ghost" data-act="dealCancel">Cancel</button>';
+    if (dl && dl.son === me.id) L2.push(dl.code ? row('deal', `You're both here. Show <b>${nm(dl.buyer)}</b> your code`, '<button class="btn small" data-act="dealShow">Show code</button>' + cancel)
+      : row('deal', `Meet <b>${nm(dl.buyer)}</b> at the blue spot, ${far(dl.p)}${dl.inSon ? '. You\'re there, waiting for them' : ''}${dl.smelt ? '. <b>Carol\'s Husband can see it!</b>' : ''}`, cancel));
+    else if (dl && dl.buyer === me.id) L2.push(dl.code ? row('deal', `Type <b>${nm(dl.son)}</b>'s code to buy`, '<button class="btn small" data-act="dealEnter">Enter code</button>' + cancel)
+      : row('deal', `<b>${nm(dl.son)}</b> wants to sell you drugs. Meet at the blue spot, ${far(dl.p)}${dl.inBuyer ? '. You\'re there, waiting for them' : ''}`, cancel));
+    if (isSon(p)) L2.push(row('drug', `Stash <b>${p.stash || 0}/${STASH_MAX}</b>${(p.stash || 0) >= STASH_MAX ? ' (full)' : ''}. Drugs only show on your map`, !dl && p.stash > 0 ? '<button class="btn small" data-act="dealPick">Sell</button>' : ''));
     if (S.potato && S.potato.holder === me.id) L2.push(row('potato', 'You have the hot potato: double points, extra pings', '<button class="btn small" data-act="dropPotato">Drop it</button>'));
   }
   if (S.treasure) L2.push(row('treasure', p.role === 'hider' && alive(p) ? `Treasure chest, ${far(S.treasure.p)}: +${TREASURE_PTS}` : 'Treasure chest on the map. Hiders who grab it get +' + TREASURE_PTS));
@@ -2790,7 +3032,8 @@ function goalCard(p) {
   const card = (cls, i, t, d) => `<div class="goal ${cls}">${ic(i)}<div><b>${t}</b><span>${d}</span></div></div>`;
   if (p.role === 'hider' && p.extracted) return card('out', 'sprint', 'Escaped', 'You made it out. Watch the rest of the round.');
   if (p.role === 'hider' && p.caughtAt) return card('out', 'caught', 'Caught', S.jail ? 'Get to the jail and wait for a rescue.' : 'You are out this round. Watch how it plays out.');
-  if (p.role === 'seeker') return card('seeker', 'eye', p.startRole === 'hider' ? 'Seeker · infected' : 'Seeker', hunting ? 'Follow the pings on the map and tag the hiders.' : 'Stay put. The hunt starts when the timer hits zero.');
+  if (p.role === 'seeker') return card('seeker', 'eye', p.startRole === 'hider' ? seekWord() + ' · infected' : seekWord(), hunting ? 'Follow the pings on the map and tag the hiders.' : 'Stay put. The hunt starts when the timer hits zero.');
+  if (isSon(p)) return card('son', 'drug', "Carol's Son", `Grab the blue leaves only you can see, then meet other hiders to sell them: +${DEAL_PTS} a deal. Don't get busted by Carol's Husband.`);
   return card('', 'hide', 'Hider', hunting ? `Stay hidden inside the blue line. Your phone shows seekers your rough spot every ${optLabel('pingSec', S.settings.pingSec)}.` : 'Get inside the blue line and find a hiding spot before the seekers are released.');
 }
 
@@ -2881,7 +3124,7 @@ function renderEnded() {
   setSheet(`
     <div class="result-hero ${survivors.length ? 'hiders' : ''}"><small>${S.endWhy === 'host' ? 'Ended by the host · ' : ''}Game over · Round ${S.round}</small><h2>${endHeadline()}</h2></div>
     <div class="section"><div class="section-t">Scoreboard</div><div class="lb">
-      ${roundRank.map((id, i) => { const x = r[id] || {}; const meta = x.startRole === 'hider' ? (x.extracted ? 'escaped' : x.survived ? 'survived' : 'hid ' + fmt(x.survivedMs)) : (x.catches ? x.catches + ' catch' + (x.catches > 1 ? 'es' : '') : 'seeker'); return line(id, i, '+' + (x.pts || 0), meta, roleCls(x.startRole)); }).join('')}
+      ${roundRank.map((id, i) => { const x = r[id] || {}; const meta = x.startRole === 'hider' ? (x.extracted ? 'escaped' : x.survived ? 'survived' : 'hid ' + fmt(x.survivedMs)) + (x.son ? ` · ${x.deals} deal${x.deals === 1 ? '' : 's'}${x.kingpin ? ' · Kingpin +' + KINGPIN_PTS : ''}` : '') : (x.catches ? x.catches + ' catch' + (x.catches > 1 ? 'es' : '') : 'seeker'); return line(id, i, '+' + (x.pts || 0), meta, roleCls(x.startRole)); }).join('')}
     </div></div>
     <div class="end-actions">
       <button class="btn big dark" data-act="replay">${ic('play')}Watch the replay</button>
@@ -3517,6 +3760,10 @@ function act(a, el) {
     case 'again': hostApply((s) => { s.phase = 'lobby'; s.events = []; s.results = null; for (const x of Object.values(s.players)) { x.role = 'hider'; x.caughtAt = null; x.inv = {}; x.fx = {}; x.extracted = null; x.mission = null; } s.drops = []; s.flags = []; s.jail = null; s.potato = null; s.sprint = null; s.treasure = null; s.wire = null; s.duel = null; for (const x of Object.values(s.players)) x.live = false; }); break;
     case 'endNow': if (confirm('End this round now?')) hostApply((s) => endRound(s, 'host')); break;
     case 'duelOpen': openDuel(); break;
+    case 'dealPick': dealPickModal(false); break;
+    case 'dealShow': dealCodeModal(); break;
+    case 'dealEnter': dealEnterModal(); break;
+    case 'dealCancel': { const d = myDeal(); if (d) send('dealCancel', { id: d.id }); break; }
     case 'dropPotato': if (myPos && S.potato && S.potato.holder === me.id) { send('potatoDrop', { p: myPos.p, acc: myPos.acc }); toast('You dropped the hot potato.', 'hider', 'potato'); } break;
     case 'snap': { const fi = $('#snap-in'); if (fi) { fi.value = ''; fi.click(); } break; }
     case 'ruleCatch': {
@@ -3964,6 +4211,7 @@ window.__gl = {
     spawnTreasure: (pt) => hostApply((s) => { s.treasure = { id: 'tx' + Date.now(), p: pt }; }),
     setWire: (id, ms) => hostApply((s) => { s.wire = id ? { holder: id, until: Date.now() + ms, from: null, at: Date.now() } : null; s.nextWireAt = Infinity; if (id) s.events.push({ id: evId(), k: 'wire', who: id, t: Date.now() }); }),
     setWallet: (id, n) => hostApply((s) => { s.wallet = s.wallet || {}; s.wallet[id] = n; }),
+    ageDeal: (son, ms) => hostApply((s) => { if (s.deals && s.deals[son]) s.deals[son].at -= ms; }),
     openExtraction: () => hostApply((s) => { if (s.sprint) s.sprint.at = Date.now(); }),
   } : {}),
 };
